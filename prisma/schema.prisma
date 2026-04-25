@@ -1,0 +1,785 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model ads {
+  id          String   @id
+  title       String
+  description String
+  status      AdStatus @default(draft)
+  priority    Int      @default(1)
+  weight      Float    @default(1.0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime
+  images      Json?
+  videos      Json?
+  cta         Json
+  advertiser  Json
+  targeting   Json
+  campaign    Json
+  metrics     Json?
+
+  @@index([priority, weight])
+  @@index([status])
+}
+
+model time_slots {
+  id                   String                 @id @default(uuid())
+  name                 String
+  start_time           String
+  end_time             String
+  days                 Int[]
+  is_active            Boolean                @default(true)
+  populate_message     String?
+  owner_id             String
+  created_at           DateTime               @default(now())
+  updated_at           DateTime               @updatedAt
+  users                users                  @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  food_items           food_items[]
+  food_item_categories food_item_categories[]
+  combos               combos[]
+
+  @@index([owner_id])
+  @@index([is_active])
+}
+
+model food_item_categories {
+  id               String       @id @default(uuid())
+  external_id      String
+  category         String
+  priority         Int          @default(0)
+  isVisible        Boolean      @default(true)
+  time_slot_id     String?
+  populate_message String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  owner_id         String
+  users            users        @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  time_slots       time_slots?  @relation(fields: [time_slot_id], references: [id], onDelete: SetNull)
+  food_items       food_items[]
+
+  @@unique([external_id, owner_id], map: "food_item_categories_cat_id_owner_id_key")
+  @@index([owner_id])
+  @@index([owner_id, priority])
+  @@index([time_slot_id])
+}
+
+model food_item_prices {
+  id           String     @id
+  label        String
+  amount       Decimal    @db.Decimal(10, 2)
+  currency     String     @default("INR")
+  created_at   DateTime   @default(now())
+  updated_at   DateTime
+  food_item_id String
+  food_items   food_items @relation(fields: [food_item_id], references: [id], onDelete: Cascade)
+
+  @@unique([food_item_id, label])
+  @@index([food_item_id])
+}
+
+model food_items {
+  id                   String                @id
+  name                 String
+  description          String?
+  type                 FoodType
+  thumbnail_url        String?
+  priority             Int                   @default(500)
+  isVisible            Boolean               @default(true)
+  time_slot_id         String?
+  populate_message     String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime
+  owner_id             String
+  category_id          String?
+  food_item_prices     food_item_prices[]
+  food_item_categories food_item_categories? @relation(fields: [category_id], references: [id])
+  time_slots           time_slots?           @relation(fields: [time_slot_id], references: [id], onDelete: SetNull)
+  users                users                 @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  combo_items          combo_items[]
+
+  @@index([category_id, priority])
+  @@index([isVisible])
+  @@index([owner_id])
+  @@index([time_slot_id])
+}
+
+model combos {
+  id             String        @id @default(uuid())
+  name           String
+  description    String?
+  price          Decimal       @db.Decimal(10, 2)
+  original_price Decimal?      @db.Decimal(10, 2)
+  image_url      String?
+  is_active      Boolean       @default(true)
+  priority       Int           @default(100)
+  time_slot_id   String?
+  owner_id       String
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+  users          users         @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  time_slots     time_slots?   @relation(fields: [time_slot_id], references: [id], onDelete: SetNull)
+  combo_items    combo_items[]
+
+  @@index([owner_id])
+  @@index([time_slot_id])
+  @@index([is_active, priority])
+}
+
+model combo_items {
+  id           String     @id @default(uuid())
+  combo_id     String
+  food_item_id String
+  quantity     Int        @default(1)
+  created_at   DateTime   @default(now())
+  combos       combos     @relation(fields: [combo_id], references: [id], onDelete: Cascade)
+  food_items   food_items @relation(fields: [food_item_id], references: [id], onDelete: Cascade)
+
+  @@unique([combo_id, food_item_id])
+  @@index([combo_id])
+  @@index([food_item_id])
+}
+
+model otp_records {
+  id         String   @id
+  type       String
+  otp        String
+  expires_at DateTime
+  verified   Boolean  @default(false)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  user_id    String
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([expires_at])
+  @@index([type])
+  @@index([user_id])
+}
+
+model user_contacts {
+  id                   String   @id
+  phone_number         String?
+  whatsapp_number      String?
+  instagram_link       String?
+  show_phone_number    Boolean  @default(true)
+  show_whatsapp_number Boolean  @default(true)
+  created_at           DateTime @default(now())
+  updated_at           DateTime
+  user_id              String   @unique
+  users                users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+}
+
+model user_profiles {
+  id                     String       @id
+  hotel_name             String?
+  address                String?
+  about_us               String?
+  googlemaplink          String?
+  business_type          BusinessType?
+  cuisine_types          CuisineType[]
+  price_range            PriceRange?
+  business_size          BusinessSize?
+  chef_enabled           Boolean      @default(true)
+  table_number_required  Boolean      @default(true)
+  captain_mode_enabled   Boolean      @default(false)
+  show_add_items         Boolean      @default(true)
+  is_takeaway            Boolean      @default(false)
+  online_payment_enabled Boolean      @default(false)
+  payment_gateway        String?
+  payment_key_id         String?
+  payment_key_secret     String?
+  use_cgst               Boolean      @default(false)
+  cgst                   Decimal?     @db.Decimal(5, 2)
+  use_sgst               Boolean      @default(false)
+  sgst                   Decimal?     @db.Decimal(5, 2)
+  use_ugst               Boolean      @default(false)
+  ugst                   Decimal?     @db.Decimal(5, 2)
+  use_fssai              Boolean      @default(false)
+  fssai_number           String?
+  use_gstin              Boolean      @default(false)
+  gstin                  String?
+  created_at             DateTime     @default(now())
+  updated_at             DateTime
+  user_id                String       @unique
+  users                  users        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+}
+
+model users {
+  id                   String                 @id
+  email                String                 @unique
+  password             String
+  subdomain            String?                @unique
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime
+  profileCompletion    Json?
+  isEmailVerified      Boolean                @default(false)
+  loginAttempts        Int                    @default(0)
+  lastLogin            DateTime?
+  lastFailedLogin      DateTime?
+  tempRegistrationData Json?
+  role                 StaffRole              @default(OWNER)
+  restaurant_id        String?
+  is_active            Boolean                @default(true)
+  staff_name           String?
+  service_tax          Float?                 @default(0)
+  CGST                 Float?                 @default(0)
+  time_slots           time_slots[]
+  SGST                 Float?                 @default(0)
+  GST                  Float?                 @default(0)
+  discount             Float?                 @default(0)
+  food_item_categories food_item_categories[]
+  food_items           food_items[]
+  combos               combos[]
+  otp_records          otp_records[]
+  user_contacts        user_contacts?
+  user_profiles        user_profiles?
+  orders               orders[]               @relation("RestaurantOrders")
+  restaurant_tables    restaurant_tables[]    @relation("RestaurantTables")
+  table_updates        restaurant_tables[]    @relation("TableUpdates")
+  table_assignments    table_assignments[]    @relation("TableAssigner")
+  restaurant           users?                 @relation("RestaurantStaff", fields: [restaurant_id], references: [id], onDelete: Cascade)
+  staff_members        users[]                @relation("RestaurantStaff")
+  order_events         order_events[]
+
+  @@index([subdomain])
+  @@index([restaurant_id])
+  @@index([role])
+}
+
+model gallery {
+  id         String   @id @default(uuid())
+  img_name   String
+  img_link   String
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+}
+
+model orders {
+  id                    String               @id @default(uuid())
+  daily_order_number    Int?
+  order_date            DateTime             @default(now()) @db.Date
+  accepted_order_id     Int?
+  offline_order_number  String?
+  session_id            String
+  customer_name         String?
+  customer_phone        String?
+  restaurant_id         String
+  subdomain             String
+  restaurant            users                @relation("RestaurantOrders", fields: [restaurant_id], references: [id], onDelete: Cascade)
+  items                 Json
+  total_amount          Decimal              @db.Decimal(10, 2)
+  tax_amount            Decimal              @default(0) @db.Decimal(10, 2)
+  discount_amount       Decimal              @default(0) @db.Decimal(10, 2)
+  payment_method        String?
+  payment_status        PaymentStatus?       @default(PENDING)
+  payment_id            String?
+  payment_order_id      String?
+  payment_amount        Decimal?             @db.Decimal(10, 2)
+  payment_gateway       String?
+  payment_signature     String?
+  payment_captured_at   DateTime?
+  table_number          String?
+  special_notes         String?
+  status                OrderStatus          @default(PENDING)
+  status_history        Json?
+  accepted_by           String?
+  completed_by          String?
+  rejected_by           String?
+  rejection_reason      String?
+  billed_by             String?
+  billing_customer_name String?
+  billing_customer_email String?
+  billing_customer_phone String?
+  created_at            DateTime             @default(now())
+  updated_at            DateTime             @updatedAt
+  accepted_at           DateTime?
+  completed_at          DateTime?
+  rejected_at           DateTime?
+  billed_at             DateTime?
+  captain_response_time Int?
+  preparation_time      Int?
+  in_queue              Boolean              @default(false)
+  queue_added_at        DateTime?
+  queue_removed_at      DateTime?
+  source                OrderSource          @default(WEB)
+  synced_from_offline   Boolean              @default(false)
+  offline_event_id      String?
+  offline_order_id      String?
+  printed_at            DateTime?
+  deleted_at            DateTime?
+  order_events          order_events[]
+  order_items           order_items[]
+  table_assignment      table_assignments?   @relation("TableAssignment")
+
+  @@unique([subdomain, order_date, daily_order_number])
+  @@unique([subdomain, order_date, accepted_order_id])
+  @@index([restaurant_id, status, created_at])
+  @@index([subdomain, status])
+  @@index([subdomain, order_date, daily_order_number])
+  @@index([subdomain, accepted_order_id])
+  @@index([session_id])
+  @@index([status, created_at])
+  @@index([in_queue, queue_added_at])
+  @@index([source, status])
+  @@index([synced_from_offline])
+  @@index([offline_order_id])
+  @@index([offline_order_number])
+  @@index([deleted_at])
+  @@index([subdomain, deleted_at])
+}
+
+model order_items {
+  id            String   @id @default(uuid())
+  order_id      String
+  order         orders   @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  food_item_id  String
+  item_name     String
+  category      String?
+  unit_price    Decimal  @db.Decimal(10, 2)
+  quantity      Int
+  line_total    Decimal  @db.Decimal(10, 2)
+  price_label   String?
+  thumbnail_url String?
+  item_notes    String?
+  created_at    DateTime @default(now())
+
+  @@index([order_id])
+  @@index([food_item_id])
+  @@index([item_name])
+  @@index([category])
+  @@index([created_at])
+  @@index([food_item_id, created_at])
+}
+
+model order_events {
+  id          String          @id @default(uuid())
+  order_id    String
+  order       orders          @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  event_type  OrderEventType
+  status_from OrderStatus?
+  status_to   OrderStatus?
+  performed_by String?
+  user_role   StaffRole?
+  user_email  String?
+  metadata    Json?
+  ip_address  String?
+  user_agent  String?
+  created_at  DateTime        @default(now())
+  users       users?          @relation(fields: [performed_by], references: [id], onDelete: SetNull)
+
+  @@index([order_id, created_at])
+  @@index([event_type])
+  @@index([performed_by])
+}
+
+model restaurant_tables {
+  id                String              @id @default(uuid())
+  subdomain         String
+  table_number      String
+  capacity          Int                 @default(4)
+  floor             String?
+  section           String?
+  status            TableStatus         @default(AVAILABLE)
+  qr_code           String?
+  notes             String?
+  is_active         Boolean             @default(true)
+  created_at        DateTime            @default(now())
+  updated_at        DateTime            @updatedAt
+  created_by        String?
+  updated_by        String?
+  deleted_at        DateTime?
+  creator           users?              @relation("RestaurantTables", fields: [created_by], references: [id], onDelete: Restrict)
+  updater           users?              @relation("TableUpdates", fields: [updated_by], references: [id], onDelete: SetNull)
+  table_assignments table_assignments[] @relation("CurrentTableAssignment")
+
+  @@unique([subdomain, table_number])
+  @@index([subdomain, status])
+  @@index([subdomain, floor, section])
+  @@index([subdomain, is_active])
+  @@index([created_by])
+  @@index([updated_at])
+}
+
+model table_assignments {
+  id                 String            @id @default(uuid())
+  subdomain          String
+  table_id           String
+  order_id           String            @unique
+  daily_order_number Int
+  accepted_order_id  String?
+  assigned_by        String
+  assigned_at        DateTime          @default(now())
+  status             TableStatus       @default(OCCUPIED)
+  notes              String?
+  deleted_at         DateTime?
+  table              restaurant_tables @relation("CurrentTableAssignment", fields: [table_id], references: [id], onDelete: Cascade)
+  order              orders            @relation("TableAssignment", fields: [order_id], references: [id], onDelete: Restrict)
+  assigner           users             @relation("TableAssigner", fields: [assigned_by], references: [id], onDelete: Restrict)
+
+  @@index([subdomain, table_id])
+  @@index([subdomain, status])
+  @@index([assigned_at])
+}
+
+model event_outbox {
+  id           String       @id @default(uuid())
+  event_type   String
+  aggregate_id String
+  subdomain    String
+  payload      Json
+  status       OutboxStatus @default(PENDING)
+  attempts     Int          @default(0)
+  max_attempts Int          @default(5)
+  last_error   String?
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+  processed_at DateTime?
+
+  @@index([status, created_at])
+  @@index([subdomain])
+  @@index([aggregate_id])
+}
+
+model raw_client_events {
+  id                String                @id
+  client_device_id  String
+  event_type        String                @default("order:billed")
+  order_id          String
+  subdomain         String
+  sequence_number   BigInt
+  payload           Json
+  metadata          Json?
+  client_timestamp  DateTime
+  received_at       DateTime              @default(now())
+  processed_at      DateTime?
+  processing_status EventProcessingStatus @default(PENDING)
+  processing_error  String?               @db.Text
+  retry_count       Int                   @default(0)
+  idempotency_key   String                @unique
+
+  @@index([subdomain, order_id])
+  @@index([client_device_id, sequence_number])
+  @@index([processing_status, received_at])
+  @@index([received_at])
+}
+
+model processed_events {
+  event_id         String   @id
+  order_id         String
+  subdomain        String
+  applied_at       DateTime @default(now())
+  client_timestamp DateTime
+  client_device_id String
+  sequence_number  BigInt
+
+  @@index([order_id, subdomain])
+  @@index([subdomain, applied_at])
+  @@index([client_device_id, sequence_number])
+}
+
+model upload_sessions {
+  id              String         @id
+  subdomain       String
+  total_chunks    Int
+  received_chunks Int[]
+  status          UploadStatus   @default(IN_PROGRESS)
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+  chunks          upload_chunks[]
+
+  @@index([subdomain, status])
+  @@index([created_at])
+}
+
+model upload_chunks {
+  id            String          @id @default(uuid())
+  session_id    String
+  chunk_number  Int
+  billed_orders Json
+  received_at   DateTime        @default(now())
+  session       upload_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
+  @@unique([session_id, chunk_number])
+  @@index([session_id, chunk_number])
+}
+
+enum StaffRole {
+  OWNER
+  CAPTAIN
+  CHEF
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  READY_TO_BILL
+}
+
+enum OrderSource {
+  WEB
+  MOBILE
+  CAPTAIN_MODE
+  POS_OFFLINE
+  POS_DIRECT
+  ADMIN
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum OrderEventType {
+  ORDER_CREATED
+  ORDER_ACCEPTED
+  ORDER_REJECTED
+  ORDER_COMPLETED
+  ORDER_BILLED
+  ORDER_MODIFIED
+  RECEIPT_PRINTED
+  STATUS_UPDATED
+  ORDER_EXPIRED
+  PAYMENT_INITIATED
+  PAYMENT_AUTHORIZED
+  PAYMENT_CAPTURED
+  PAYMENT_FAILED
+  PAYMENT_REFUNDED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum AdBudgetRange {
+  under_5k
+  range_5k_15k
+  range_15k_50k
+  range_50k_plus
+}
+
+enum AdStatus {
+  draft
+  pending_approval
+  active
+  paused
+  completed
+  rejected
+}
+
+enum AdType {
+  banner
+  video
+  sponsored_content
+  social_media
+}
+
+enum AgeGroup {
+  group_18_25
+  group_26_35
+  group_36_45
+  group_46_55
+  group_55_plus
+}
+
+enum BiddingType {
+  cpm
+  cpc
+  cpa
+}
+
+enum BusinessSize {
+  small
+  medium
+  large
+  chain
+  franchise
+}
+
+enum BusinessType {
+  restaurant
+  fast_food
+  cafe
+  bakery
+  food_truck
+  fine_dining
+  casual_dining
+  quick_service
+  cloud_kitchen
+  bar
+  pub
+  juice_bar
+  ice_cream
+  sweet_shop
+}
+
+enum CTAAction {
+  visit_website
+  call_now
+  order_online
+  get_directions
+  learn_more
+}
+
+enum Certification {
+  fssai
+  halal
+  organic
+  iso
+  haccp
+}
+
+enum CuisineType {
+  indian
+  chinese
+  italian
+  mexican
+  thai
+  japanese
+  american
+  continental
+  south_indian
+  north_indian
+  punjabi
+  gujarati
+  bengali
+  street_food
+  desserts
+  multi_cuisine
+}
+
+enum CustomerType {
+  students
+  working_professionals
+  families
+  couples
+  tourists
+  locals
+}
+
+enum DayOfWeek {
+  monday
+  tuesday
+  wednesday
+  thursday
+  friday
+  saturday
+  sunday
+}
+
+enum Festival {
+  diwali
+  holi
+  eid
+  christmas
+  dussehra
+  navratri
+  valentines
+  new_year
+  independence_day
+  republic_day
+}
+
+enum FoodType {
+  veg
+  nonveg
+  vegan
+  jain
+  halal
+  mixed
+  other
+}
+
+enum IncomeGroup {
+  budget_conscious
+  middle_class
+  upper_middle
+  premium
+}
+
+enum MealTime {
+  breakfast
+  lunch
+  snacks
+  dinner
+  late_night
+}
+
+enum Month {
+  january
+  february
+  march
+  april
+  may
+  june
+  july
+  august
+  september
+  october
+  november
+  december
+}
+
+enum PriceRange {
+  budget
+  mid_range
+  premium
+  luxury
+}
+
+enum Season {
+  summer
+  monsoon
+  winter
+  spring
+}
+
+enum ServiceType {
+  dine_in
+  takeaway
+  delivery
+  catering
+  buffet
+  online_ordering
+  table_booking
+  home_delivery
+}
+
+enum EventProcessingStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  DUPLICATE
+  DEAD_LETTER
+}
+
+enum UploadStatus {
+  IN_PROGRESS
+  COMPLETED
+  PROCESSED
+  FAILED
+}
